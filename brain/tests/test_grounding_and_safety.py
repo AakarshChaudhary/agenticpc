@@ -2,18 +2,18 @@ import base64
 import io
 from PIL import Image
 
-from freefall_win.config import SafetyConfig
-from freefall_win.gemini_client import GeminiBrain
-from freefall_win.grounding import resolve_action_payload
-from freefall_win.protocol import (
+from pilot_win.config import SafetyConfig
+from pilot_win.gemini_client import GeminiBrain
+from pilot_win.grounding import resolve_action_payload
+from pilot_win.protocol import (
     CaptureData,
     CropRefineResult,
     PlannerAction,
     Rect,
     UiElement,
 )
-from freefall_win.safety import check_safety
-from freefall_win.som import crop_around, render_som
+from pilot_win.safety import check_safety
+from pilot_win.som import crop_around, render_som
 
 
 class _DummyBrain(GeminiBrain):

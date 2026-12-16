@@ -40,7 +40,7 @@ async def run_task(
             f"Mode: {mode_label} | Model: [cyan]{cfg.gemini.planner_model}[/cyan] | "
             f"Background: {background}\n"
             f"Emergency Stop: Double-tap [bold]Esc[/bold] at any time.",
-            title="Freefall-Win (Gemini)",
+            title="Pilot (Gemini)",
         )
     )
 

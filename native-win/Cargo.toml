@@ -1,8 +1,8 @@
 [package]
-name = "freefall-native-win"
+name = "pilot-native"
 version = "0.1.0"
 edition = "2021"
-description = "Windows native senses and actuator for Freefall (DPI-aware capture, UIA, SendInput, kill switch)"
+description = "Windows native senses and actuator for Pilot (DPI-aware capture, UIA, SendInput, kill switch)"
 
 [dependencies]
 anyhow = "1.0"

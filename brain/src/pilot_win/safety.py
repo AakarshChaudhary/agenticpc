@@ -14,7 +14,7 @@ def check_safety(
     safety_cfg: SafetyConfig,
     dry_run: bool,
 ) -> tuple[bool, str]:
-    """Unified safety gate mirroring Freefall's local guardrails.
+    """Unified safety gate for local action guardrails.
 
     Returns (allowed_to_execute_live, reason).
     """

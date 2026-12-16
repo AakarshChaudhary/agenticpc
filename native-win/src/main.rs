@@ -260,7 +260,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "freefall_native_win=info".into()),
+                .unwrap_or_else(|_| "pilot_native=info".into()),
         )
         .init();
 
@@ -276,9 +276,9 @@ async fn main() -> Result<()> {
         }
     });
 
-    let addr = std::env::var("FREEFALL_WS_ADDR").unwrap_or_else(|_| "127.0.0.1:8765".to_string());
+    let addr = std::env::var("PILOT_WS_ADDR").unwrap_or_else(|_| "127.0.0.1:8765".to_string());
     let listener = TcpListener::bind(&addr).await?;
-    info!("freefall-native-win listening on ws://{addr}");
+    info!("pilot-native listening on ws://{addr}");
 
     while let Ok((stream, peer)) = listener.accept().await {
         let rx = abort_bcast.subscribe();

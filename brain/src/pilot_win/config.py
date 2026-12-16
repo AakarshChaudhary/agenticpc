@@ -65,7 +65,7 @@ class AppConfig(BaseModel):
 def find_project_root() -> Path:
     cwd = Path.cwd()
     for candidate in [cwd, *cwd.parents]:
-        if (candidate / "freefall.toml").exists():
+        if (candidate / "pilot.toml").exists():
             return candidate
     return cwd
 
@@ -78,7 +78,7 @@ def load_config() -> AppConfig:
     else:
         load_dotenv()
 
-    toml_path = root / "freefall.toml"
+    toml_path = root / "pilot.toml"
     raw: dict = {}
     if toml_path.exists():
         with toml_path.open("rb") as f:

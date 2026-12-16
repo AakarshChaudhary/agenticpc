@@ -1,6 +1,6 @@
-# Freefall-Win (Windows Skydive Clone — Google Gemini Edition)
+# Pilot (Windows Desktop Control Agent)
 
-A Windows-native voice/text + screen control agent inspired by [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall), built with **Rust** (Windows senses & actuator) and **Python** (Google Gemini planner & Set-of-Mark grounding).
+A native Windows desktop control agent built with **Rust** (Windows senses & actuator) and **Python** (Google Gemini planner & Set-of-Mark grounding).
 
 ## Architecture
 
@@ -12,9 +12,9 @@ A Windows-native voice/text + screen control agent inspired by [`walidboulanouar
    - **Emergency Kill Switch**: Low-level keyboard hook (`WH_KEYBOARD_LL`) — double-tap `Esc` at any time to abort and release all held keys.
 
 2. **`brain/` (Python + `uv` + `google-genai`)**:
-   - **Google Gemini** (`gemini-2.5-flash` / `gemini-2.5-pro`) with Pydantic structured outputs.
+   - **Google Gemini** (`gemini-2.5-flash` / `gemini-2.5-pro`) with Pydantic structured outputs and automatic retry/fallback.
    - **Hybrid Grounding**: Set-of-Mark (SoM) numbered UIA bounding boxes first, with normalized `[0..1000]` + 2nd-pass **crop-and-zoom verification** fallback.
-   - **Safety Gate**: Defaults to `--dry-run` (pass `--live` to execute) and prompts before risky actions.
+   - **Safety Gate**: Defaults to `--dry-run` (pass `--live` to execute).
 
 ## Setup & Run
 
@@ -25,12 +25,12 @@ A Windows-native voice/text + screen control agent inspired by [`walidboulanouar
 
 2. Start the Rust Windows server (Terminal 1):
    ```powershell
-   cargo run --manifest-path native-win\Cargo.toml
+   .\native-win\target\debug\pilot-native.exe
    ```
 
 3. Run a task with the Python brain (Terminal 2):
    ```powershell
    cd brain
-   uv run freefall "Open Notepad and type hello world"          # Dry-run preview (default)
-   uv run freefall --live "Open Notepad and type hello world"   # Live execution
+   uv run pilot "Open Notepad and type hello world"          # Dry-run preview (default)
+   uv run pilot --live "Open Notepad and type hello world"   # Live execution
    ```

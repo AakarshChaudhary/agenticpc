@@ -13,8 +13,8 @@ console = Console()
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog="freefall",
-        description="Freefall-Win: Open-source Skydive alternative for Windows (Google Gemini)",
+        prog="pilot",
+        description="Pilot: Windows Desktop Control Agent (Google Gemini)",
     )
     parser.add_argument("goal", nargs="+", help="Natural language task to perform")
     parser.add_argument(
