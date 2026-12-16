@@ -7,6 +7,7 @@ from rich.console import Console
 
 from .agent import run_task
 from .config import load_config
+from .live_agent import run_live_stream_task
 
 console = Console()
 
@@ -39,12 +40,18 @@ def main() -> None:
         action="store_true",
         help="Skip interactive safety confirmation prompts",
     )
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Use Gemini 4 Live bidirectional WebSocket streaming (fastest)",
+    )
     args = parser.parse_args()
 
     cfg = load_config()
     if args.model:
         cfg.gemini.planner_model = args.model
         cfg.gemini.grounding_model = args.model
+        cfg.gemini.live_model = args.model
     if args.yes:
         cfg.safety.confirm_risky_actions = False
 
@@ -60,7 +67,12 @@ def main() -> None:
     bg_mode = args.background or cfg.agent.background_mode
 
     try:
-        asyncio.run(run_task(goal_text, cfg, live=live_mode, background=bg_mode))
+        if args.stream:
+            asyncio.run(
+                run_live_stream_task(goal_text, cfg, live=live_mode, background=bg_mode)
+            )
+        else:
+            asyncio.run(run_task(goal_text, cfg, live=live_mode, background=bg_mode))
     except KeyboardInterrupt:
         console.print("\n[yellow]Interrupted by user.[/yellow]")
 

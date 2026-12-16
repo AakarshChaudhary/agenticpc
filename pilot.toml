@@ -9,6 +9,10 @@ port = 8765
 planner_model = "gemini-3.5-flash-lite"
 grounding_model = "gemini-3.5-flash-lite"
 fallback_models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+# Gemini 4 Live streaming model (used with --stream)
+live_model = "gemini-4-live"
+live_thinking_level = "MINIMAL"
+live_fps = 1.0
 # Enable 2nd-pass crop-and-zoom verification when falling back to raw pixel coordinates
 crop_verify = true
 # Downscale screenshot width sent to Gemini for faster upload & vision tokenization (preserves exact click coords)

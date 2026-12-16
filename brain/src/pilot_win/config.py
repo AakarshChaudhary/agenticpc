@@ -18,6 +18,9 @@ class GeminiConfig(BaseModel):
     fallback_models: list[str] = Field(
         default_factory=lambda: ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
     )
+    live_model: str = "gemini-4-live"
+    live_thinking_level: str = "MINIMAL"
+    live_fps: float = 1.0
     crop_verify: bool = True
     max_image_width: int = 1280
     thinking_budget: int | None = 0

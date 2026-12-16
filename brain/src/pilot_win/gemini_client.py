@@ -17,8 +17,8 @@ You receive:
 ACCURACY RULES:
 - ALWAYS prefer selecting `element_id` from the numbered SoM list when your target has a box around it.
 - Only use `x_norm` / `y_norm` (0..1000 normalized across the screenshot) if the target is NOT in the UIA element list (e.g., canvas, custom icon, web video player).
-- NEVER type `pilot` commands or interact with the terminal running Pilot itself. Accomplish the user's goal directly using Windows GUI or shortcuts (e.g., press `["win", "r"]` to open the Run dialog, type `notepad\n`).
-- For typing into a field: first click/focus the input field (or if it is already focused, use `type_text`). When typing into a Run dialog or search/address bar that needs to be submitted, end `text` with `\n` (newline) to submit in a single step instead of wasting a separate step on Enter/OK.
+- NEVER type `pilot` commands or interact with the terminal running Pilot itself. Accomplish the user's goal directly using Windows GUI or shortcuts (e.g., press `["win", "r"]` to open the Run dialog, then `type_text` `notepad`, then `hotkey` `["enter"]`).
+- For typing into a field: first click/focus the input field (or if it is already focused, use `type_text`). NEVER include `\n` or `/n` in `text`; use `hotkey` `["enter"]` on the next step to submit.
 - To copy text from a webpage: do NOT click on a static text paragraph repeatedly. Either `drag` across the text to highlight it and then press `["ctrl", "c"]`, or read the visible text from the screenshot and `type_text` it directly into the destination app.
 - Use `hotkey` for fast, reliable Windows navigation (e.g., `["win", "r"]`, `["ctrl", "l"]`, `["alt", "tab"]`).
 - Mark `is_risky = true` for any action that sends messages/emails, submits payments, deletes files, or changes security/system settings.
