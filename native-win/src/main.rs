@@ -1,6 +1,7 @@
 mod capture;
 mod input;
 mod killswitch;
+mod overlay;
 mod protocol;
 mod uia;
 
@@ -87,6 +88,15 @@ async fn handle_request(req: WsRequest) -> WsResponse {
                 };
             }
             if dry_run {
+                if let ActionRequest::Click {
+                    x,
+                    y,
+                    ref target_rect,
+                    ..
+                } = action
+                {
+                    overlay::show_target_ring(x, y, target_rect.clone(), 500);
+                }
                 let detail = format!("DRY-RUN preview: {:?}", action);
                 info!("{detail}");
                 return WsResponse::ActionResult {
@@ -132,8 +142,10 @@ fn execute_live_action(action: ActionRequest) -> Result<(String, String)> {
             button,
             double_click,
             runtime_id,
+            target_rect,
             background_mode,
         } => {
+            overlay::show_target_ring(x, y, target_rect, 340);
             if background_mode && !double_click && button.eq_ignore_ascii_case("left") {
                 if let Some(ref rid) = runtime_id {
                     if let Ok(method) = uia::invoke_element_by_runtime_id(rid) {
@@ -177,6 +189,7 @@ fn execute_live_action(action: ActionRequest) -> Result<(String, String)> {
             text,
             runtime_id,
             background_mode,
+            ..
         } => {
             if background_mode {
                 if let Some(ref rid) = runtime_id {
@@ -265,6 +278,7 @@ async fn main() -> Result<()> {
         .init();
 
     enable_per_monitor_dpi();
+    overlay::start_overlay();
     let abort_tx_rx = start_killswitch();
     // Keep a dummy receiver alive so broadcast channel never closes
     let (abort_bcast, _) = broadcast::channel::<String>(16);

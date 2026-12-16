@@ -59,6 +59,7 @@ def resolve_action_payload(
                 "button": button,
                 "double_click": action.action_type == "double_click",
                 "runtime_id": rid,
+                "target_rect": matched_el.rect.model_dump() if matched_el is not None else None,
                 "background_mode": background_mode,
             },
             method,

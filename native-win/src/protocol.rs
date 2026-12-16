@@ -121,6 +121,8 @@ pub enum ActionRequest {
         #[serde(default)]
         runtime_id: Option<Vec<i32>>,
         #[serde(default)]
+        target_rect: Option<Rect>,
+        #[serde(default)]
         background_mode: bool,
     },
     Move {
@@ -145,6 +147,8 @@ pub enum ActionRequest {
         text: String,
         #[serde(default)]
         runtime_id: Option<Vec<i32>>,
+        #[serde(default)]
+        target_rect: Option<Rect>,
         #[serde(default)]
         background_mode: bool,
     },
