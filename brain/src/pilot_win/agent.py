@@ -45,11 +45,13 @@ async def run_task(
     )
 
     history: list[str] = []
+    finished = False
 
     try:
         for step in range(1, cfg.agent.max_steps + 1):
             if client.aborted:
                 console.print("[bold red]Stopping loop due to kill switch.[/bold red]")
+                finished = True
                 break
 
             capture, ui_tree = await asyncio.gather(
@@ -73,10 +75,12 @@ async def run_task(
 
             if action.action_type == "done":
                 console.print(f"[bold green]DONE:[/bold green] {action.final_message or 'Goal completed.'}")
+                finished = True
                 break
 
             if action.action_type == "fail":
                 console.print(f"[bold red]FAILED:[/bold red] {action.final_message or 'Cannot complete goal.'}")
+                finished = True
                 break
 
             if action.action_type == "wait":
@@ -107,10 +111,15 @@ async def run_task(
                 console.print(f"  [green]DRY-RUN:[/green] {res.get('detail')}")
                 history.append(f"Step {step} (dry-run): {ground_method}")
                 # In dry-run, stop after previewing unless we want multi-step simulation
+                finished = True
                 break
             else:
                 console.print(f"  [green]Executed ({res.get('method')}):[/green] {res.get('detail')}")
                 history.append(f"Step {step}: {ground_method} -> {res.get('detail')}")
                 await asyncio.sleep(0.6)
+        if not finished:
+            console.print(
+                f"\n[bold yellow]STOPPED:[/bold yellow] Reached max_steps ({cfg.agent.max_steps}) before finishing."
+            )
     finally:
         await client.close()

@@ -17,7 +17,7 @@ temperature = 0.1
 # Default is dry-run (plans & previews without clicking/typing). Pass --live to execute.
 dry_run_default = true
 # Maximum observe-plan-act iterations per task
-max_steps = 15
+max_steps = 30
 # Use Windows UI Automation Invoke/Value patterns when available without moving the mouse
 background_mode = false
 # Maximum UIA elements to include in Set-of-Mark annotation
