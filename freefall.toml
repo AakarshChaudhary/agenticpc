@@ -1,0 +1,33 @@
+# Freefall Windows Configuration (Google Gemini Edition)
+
+[server]
+host = "127.0.0.1"
+port = 8765
+
+[gemini]
+# Set GEMINI_API_KEY in your environment or .env file
+planner_model = "gemini-2.5-flash"
+grounding_model = "gemini-2.5-flash"
+fallback_models = ["gemini-2.5-flash-lite", "gemini-2.5-pro"]
+# Enable 2nd-pass crop-and-zoom verification when falling back to raw pixel coordinates
+crop_verify = true
+temperature = 0.1
+
+[agent]
+# Default is dry-run (plans & previews without clicking/typing). Pass --live to execute.
+dry_run_default = true
+# Maximum observe-plan-act iterations per task
+max_steps = 15
+# Use Windows UI Automation Invoke/Value patterns when available without moving the mouse
+background_mode = false
+# Maximum UIA elements to include in Set-of-Mark annotation
+max_ui_elements = 120
+
+[safety]
+# Temporarily disabled so terminal confirmation doesn't steal focus from target apps
+confirm_risky_actions = false
+risky_keywords = [
+    "send", "submit", "pay", "purchase", "buy", "checkout", "order",
+    "delete", "remove", "uninstall", "format", "shutdown", "restart",
+    "password", "credit card", "transfer", "confirm"
+]

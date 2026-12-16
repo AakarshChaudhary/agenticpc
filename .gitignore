@@ -1,0 +1,36 @@
+# Secrets & environment (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Rust build artifacts
+native-win/target/
+**/target/
+**/*.rs.bk
+*.pdb
+
+# Python / uv
+.venv/
+brain/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Logs & temporary files
+*.log
+*.tmp
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
