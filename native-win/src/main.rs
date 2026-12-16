@@ -1,4 +1,5 @@
 mod capture;
+mod clipboard;
 mod input;
 mod killswitch;
 mod overlay;
@@ -37,6 +38,35 @@ async fn handle_request(req: WsRequest) -> WsResponse {
             WsResponse::Ok {
                 id,
                 message: "abort_flag_reset".to_string(),
+            }
+        }
+        WsRequest::GetClipboard { id } => {
+            match tokio::task::spawn_blocking(clipboard::get_clipboard_text).await {
+                Ok(Ok(text)) => WsResponse::ClipboardText { id, text },
+                Ok(Err(e)) => WsResponse::Error {
+                    id,
+                    error: e.to_string(),
+                },
+                Err(e) => WsResponse::Error {
+                    id,
+                    error: format!("Clipboard task panicked: {e}"),
+                },
+            }
+        }
+        WsRequest::SetClipboard { id, text } => {
+            match tokio::task::spawn_blocking(move || clipboard::set_clipboard_text(&text)).await {
+                Ok(Ok(())) => WsResponse::Ok {
+                    id,
+                    message: "clipboard_set".to_string(),
+                },
+                Ok(Err(e)) => WsResponse::Error {
+                    id,
+                    error: e.to_string(),
+                },
+                Err(e) => WsResponse::Error {
+                    id,
+                    error: format!("Clipboard task panicked: {e}"),
+                },
             }
         }
         WsRequest::GetScreenInfo { id } => {

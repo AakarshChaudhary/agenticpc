@@ -27,7 +27,8 @@ SPEED & ACCURACY RULES:
 - Only use `click_coords(x_norm, y_norm, target_description)` when no UIA element [ID] covers the target.
 - NEVER type `pilot` commands or interact with the terminal running Pilot itself.
 - NEVER put `\n`, `/n`, or newline escapes inside `type_text`. Type only clean plain text (e.g., `notepad` or `telescope`), and pass `submit=true` when you want to press Enter immediately after typing.
-- To copy text from a webpage: use `drag_select(x1_norm, y1_norm, x2_norm, y2_norm)` then `press_hotkey(["ctrl", "c"])`, or read visible text and `type_text` it directly.
+- To copy text from a webpage: either read the visible text from the screen and call `set_clipboard(text=...)`, OR use `drag_select(...)` followed by `press_hotkey(["ctrl", "c"])` and `get_clipboard()` to verify it copied. Then switch to the target app (e.g. Notepad) and call `press_hotkey(["ctrl", "v"])`.
+- NEVER claim a task is done unless you visibly see the result (e.g., the pasted text inside Notepad) on screen.
 - As soon as the user's goal is visibly complete on screen, call `task_done(summary=...)`.
 """
 
@@ -129,6 +130,20 @@ def _build_live_tools() -> list[types.Tool]:
                     "y_norm": types.Schema(type=types.Type.INTEGER),
                 },
                 required=["delta_y"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="get_clipboard",
+            description="Read the current Windows clipboard text to verify what Ctrl+C copied.",
+            parameters=types.Schema(type=types.Type.OBJECT, properties={}),
+        ),
+        types.FunctionDeclaration(
+            name="set_clipboard",
+            description="Write text directly to the Windows clipboard so it can be pasted instantly with Ctrl+V.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"text": types.Schema(type=types.Type.STRING)},
+                required=["text"],
             ),
         ),
         types.FunctionDeclaration(
@@ -280,6 +295,14 @@ async def run_live_stream_task(
                         pass
 
             async def receive_loop() -> None:
+                try:
+                    await _receive_loop_inner()
+                except Exception as exc:
+                    if not state.done_event.is_set() and not ws.aborted:
+                        console.print(f"\n[bold yellow]Live stream closed:[/bold yellow] {exc}")
+                        state.done_event.set()
+
+            async def _receive_loop_inner() -> None:
                 while not ws.aborted and not state.done_event.is_set():
                     had_tool_call = False
                     async for response in session.receive():
@@ -331,6 +354,36 @@ async def run_live_stream_task(
                                     )
                                     state.done_event.set()
                                     break
+
+                                if name == "get_clipboard":
+                                    clip = await ws.get_clipboard()
+                                    console.print(
+                                        f"\n[bold cyan]Step {state.step_count}[/bold cyan] [magenta]GetClipboard({len(clip)} chars)[/magenta]"
+                                    )
+                                    func_responses.append(
+                                        types.FunctionResponse(
+                                            name=name,
+                                            id=call.id,
+                                            response={"clipboard_text": clip[:2000]},
+                                        )
+                                    )
+                                    continue
+
+                                if name == "set_clipboard":
+                                    clip_text = str(args.get("text", ""))
+                                    if not dry_run:
+                                        await ws.set_clipboard(clip_text)
+                                    console.print(
+                                        f"\n[bold cyan]Step {state.step_count}[/bold cyan] [magenta]SetClipboard({len(clip_text)} chars)[/magenta]"
+                                    )
+                                    func_responses.append(
+                                        types.FunctionResponse(
+                                            name=name,
+                                            id=call.id,
+                                            response={"clipboard_set": len(clip_text)},
+                                        )
+                                    )
+                                    continue
 
                                 if name == "wait_ms":
                                     ms = max(50, min(5000, int(args.get("ms", 500))))
@@ -400,7 +453,9 @@ async def run_live_stream_task(
                                         {"action": "hotkey", "keys": ["enter"]}, dry_run=dry_run
                                     )
                                     console.print("  [green]Executed (submit):[/green] Pressed Enter")
-                                await asyncio.sleep(cfg.agent.step_delay_ms / 1000.0)
+                                    await asyncio.sleep(0.85)
+                                else:
+                                    await asyncio.sleep(cfg.agent.step_delay_ms / 1000.0)
                                 await _refresh_screen(ws, state, cfg, force_send_to=session)
                                 func_responses.append(
                                     types.FunctionResponse(

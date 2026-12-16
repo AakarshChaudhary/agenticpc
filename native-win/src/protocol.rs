@@ -94,6 +94,13 @@ pub enum WsRequest {
     ResetAbort {
         id: String,
     },
+    GetClipboard {
+        id: String,
+    },
+    SetClipboard {
+        id: String,
+        text: String,
+    },
 }
 
 fn default_format() -> String {
@@ -194,6 +201,10 @@ pub enum WsResponse {
     Ok {
         id: String,
         message: String,
+    },
+    ClipboardText {
+        id: String,
+        text: String,
     },
     Error {
         id: String,

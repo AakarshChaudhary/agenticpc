@@ -84,3 +84,10 @@ class NativeWinClient:
             {"type": "execute_action", "action": action, "dry_run": dry_run}
         )
         return resp["data"]
+
+    async def get_clipboard(self) -> str:
+        resp = await self._request({"type": "get_clipboard"})
+        return str(resp.get("text", ""))
+
+    async def set_clipboard(self, text: str) -> None:
+        await self._request({"type": "set_clipboard", "text": text})
