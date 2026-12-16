@@ -13,18 +13,21 @@ class ServerConfig(BaseModel):
 
 
 class GeminiConfig(BaseModel):
-    planner_model: str = "gemini-2.5-flash"
-    grounding_model: str = "gemini-2.5-flash"
+    planner_model: str = "gemini-3.5-flash-lite"
+    grounding_model: str = "gemini-3.5-flash-lite"
     fallback_models: list[str] = Field(
-        default_factory=lambda: ["gemini-2.5-flash-lite", "gemini-2.5-pro"]
+        default_factory=lambda: ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
     )
     crop_verify: bool = True
+    max_image_width: int = 1280
+    thinking_budget: int | None = 0
     temperature: float = 0.1
 
 
 class AgentConfig(BaseModel):
     dry_run_default: bool = True
-    max_steps: int = 15
+    max_steps: int = 30
+    step_delay_ms: int = 250
     background_mode: bool = False
     max_ui_elements: int = 120
 

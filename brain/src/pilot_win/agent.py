@@ -59,7 +59,9 @@ async def run_task(
                 client.get_ui_tree(max_elements=cfg.agent.max_ui_elements),
             )
 
-            som_jpeg, element_table = render_som(capture, ui_tree.elements)
+            som_jpeg, element_table = render_som(
+                capture, ui_tree.elements, max_width=cfg.gemini.max_image_width
+            )
 
             action = await asyncio.to_thread(
                 brain.plan_next_step,
@@ -116,7 +118,7 @@ async def run_task(
             else:
                 console.print(f"  [green]Executed ({res.get('method')}):[/green] {res.get('detail')}")
                 history.append(f"Step {step}: {ground_method} -> {res.get('detail')}")
-                await asyncio.sleep(0.6)
+                await asyncio.sleep(cfg.agent.step_delay_ms / 1000.0)
         if not finished:
             console.print(
                 f"\n[bold yellow]STOPPED:[/bold yellow] Reached max_steps ({cfg.agent.max_steps}) before finishing."

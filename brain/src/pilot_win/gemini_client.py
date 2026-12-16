@@ -46,19 +46,27 @@ class GeminiBrain:
         ]
         last_err: Exception | None = None
         for model in models_to_try:
+            active_config = config
             for attempt in range(3):
                 try:
                     return self.client.models.generate_content(
                         model=model,
                         contents=contents,
-                        config=config,
+                        config=active_config,
                     )
                 except (errors.ServerError, errors.APIError) as e:
                     last_err = e
                     status = getattr(e, "code", None)
+                    if status == 400 and getattr(active_config, "thinking_config", None) is not None:
+                        # Some models reject thinking_budget=0; retry without thinking_config
+                        active_config = active_config.model_copy(update={"thinking_config": None})
+                        continue
                     if status in (429, 500, 503, 504):
                         time.sleep(1.0 * (2**attempt))
                         continue
+                    # Model not found (404) or unsupported -> try next fallback model
+                    if status == 404:
+                        break
                     raise
         assert last_err is not None
         raise last_err
@@ -80,6 +88,11 @@ class GeminiBrain:
             "Decide the single best next action."
         )
 
+        thinking_cfg = (
+            types.ThinkingConfig(thinking_budget=self.cfg.thinking_budget)
+            if self.cfg.thinking_budget is not None
+            else None
+        )
         response = self._generate_with_retry(
             self.cfg.planner_model,
             contents=[
@@ -89,6 +102,7 @@ class GeminiBrain:
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
                 temperature=self.cfg.temperature,
+                thinking_config=thinking_cfg,
                 response_mime_type="application/json",
                 response_schema=PlannerAction,
             ),

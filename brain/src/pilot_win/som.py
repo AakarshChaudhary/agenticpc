@@ -17,7 +17,9 @@ _PALETTE = [
 ]
 
 
-def render_som(capture: CaptureData, elements: list[UiElement]) -> tuple[bytes, str]:
+def render_som(
+    capture: CaptureData, elements: list[UiElement], max_width: int = 1280
+) -> tuple[bytes, str]:
     """Draw Set-of-Mark bounding boxes & IDs onto the screenshot and build a compact element table."""
     raw = base64.b64decode(capture.image_base64)
     img = Image.open(io.BytesIO(raw)).convert("RGB")
@@ -61,8 +63,12 @@ def render_som(capture: CaptureData, elements: list[UiElement]) -> tuple[bytes, 
             f"[{el.id}] {el.control_type} \"{name_clean}\" @({el.center[0]},{el.center[1]}){flag_str}"
         )
 
+    if max_width > 0 and img.width > max_width:
+        new_h = max(1, round(img.height * (max_width / img.width)))
+        img = img.resize((max_width, new_h), Image.Resampling.BILINEAR)
+
     out = io.BytesIO()
-    img.save(out, format="JPEG", quality=88)
+    img.save(out, format="JPEG", quality=80)
     return out.getvalue(), "\n".join(lines)
 
 
