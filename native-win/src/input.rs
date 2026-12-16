@@ -2,6 +2,7 @@ use anyhow::{bail, Result};
 use std::mem::size_of;
 use std::thread;
 use std::time::Duration;
+use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
@@ -13,7 +14,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
 };
 
 use crate::killswitch::is_aborted;
@@ -82,7 +84,7 @@ fn key_input(vk: VIRTUAL_KEY, scan: u16, flags: windows::Win32::UI::Input::Keybo
     }
 }
 
-pub fn move_mouse(x: i32, y: i32) -> Result<()> {
+fn move_mouse_instant(x: i32, y: i32) -> Result<()> {
     let (nx, ny) = to_virtual_desk_coords(x, y);
     send_inputs(&[mouse_input(
         nx,
@@ -90,6 +92,55 @@ pub fn move_mouse(x: i32, y: i32) -> Result<()> {
         0,
         MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
     )])
+}
+
+fn ease_in_out_cubic(t: f64) -> f64 {
+    if t < 0.5 {
+        4.0 * t * t * t
+    } else {
+        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    }
+}
+
+pub fn move_mouse(x: i32, y: i32) -> Result<()> {
+    let glide_ms: u64 = std::env::var("PILOT_GLIDE_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(150);
+
+    if glide_ms == 0 {
+        return move_mouse_instant(x, y);
+    }
+
+    let mut pt = POINT::default();
+    let got_pos = unsafe { GetCursorPos(&mut pt).is_ok() };
+    if !got_pos {
+        return move_mouse_instant(x, y);
+    }
+
+    let dx = (x - pt.x) as f64;
+    let dy = (y - pt.y) as f64;
+    let dist = (dx * dx + dy * dy).sqrt();
+    if dist < 4.0 {
+        return move_mouse_instant(x, y);
+    }
+
+    let steps = ((dist / 35.0).round() as u64).clamp(10, 22);
+    let step_delay = Duration::from_millis((glide_ms / steps).max(5));
+
+    for i in 1..=steps {
+        if is_aborted() {
+            bail!("Aborted during cursor glide");
+        }
+        let t = ease_in_out_cubic(i as f64 / steps as f64);
+        let ix = (pt.x as f64 + dx * t).round() as i32;
+        let iy = (pt.y as f64 + dy * t).round() as i32;
+        move_mouse_instant(ix, iy)?;
+        if i < steps {
+            thread::sleep(step_delay);
+        }
+    }
+    Ok(())
 }
 
 pub fn click(x: i32, y: i32, button: &str, double_click: bool) -> Result<()> {
@@ -137,7 +188,7 @@ pub fn drag(x1: i32, y1: i32, x2: i32, y2: i32) -> Result<()> {
         let t = i as f64 / steps as f64;
         let ix = (x1 as f64 + (x2 - x1) as f64 * t).round() as i32;
         let iy = (y1 as f64 + (y2 - y1) as f64 * t).round() as i32;
-        move_mouse(ix, iy)?;
+        move_mouse_instant(ix, iy)?;
         thread::sleep(Duration::from_millis(12));
     }
 
