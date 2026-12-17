@@ -154,7 +154,10 @@ async def wait_for_screen_settle(
 # --- Freefall-ported frame diffing & fuzzy UIA target matching ---
 
 _TEXT_CONTROL_TYPES = {"Edit", "Document", "ComboBox"}
-_BUTTON_CONTROL_TYPES = {"Button", "SplitButton", "MenuItem", "TabItem", "Hyperlink", "CheckBox", "RadioButton"}
+_BUTTON_CONTROL_TYPES = {
+    "Button", "SplitButton", "MenuItem", "TabItem", "Hyperlink",
+    "CheckBox", "RadioButton", "ListItem", "TreeItem",
+}
 _ROLE_HINTS: dict[str, set[str]] = {
     "field": _TEXT_CONTROL_TYPES,
     "box": _TEXT_CONTROL_TYPES,
@@ -226,6 +229,13 @@ def match_uia_target(
                 or any(x.startswith(w) or w.startswith(x) for x in label_words if len(x) > 2)
             )
             score = hits / len(filtered)
+            clean_query = " ".join(filtered)
+            clean_name = " ".join(_norm_words(el.name))
+            if clean_query and clean_name:
+                if clean_name == clean_query:
+                    score = max(score, 0.95)
+                elif clean_query in clean_name or clean_name in clean_query:
+                    score = max(score, 0.75)
         if roles:
             score = score + 0.3 if el.control_type in roles else score * 0.5
         score = min(score, 1.0)

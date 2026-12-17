@@ -19,7 +19,7 @@ class GeminiConfig(BaseModel):
         default_factory=lambda: ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
     )
     live_model: str = "gemini-4-live"
-    live_thinking_level: str = "MINIMAL"
+    live_thinking_level: str = "LOW"
     live_fps: float = 1.0
     crop_verify: bool = True
     max_image_width: int = 1280

@@ -25,6 +25,8 @@ You receive a continuous stream of Set-of-Mark (SoM) annotated screenshots where
 
 SPEED & ACCURACY RULES:
 - ALWAYS prefer `click_target(target="...")` using the exact visible label/name of the button or field (e.g. `click_target("Two button")`, `click_target("Multiply by button")`, `click_target("Four button")`, `click_target("Equals button")`). This resolves directly via Windows UI Automation with 0 hallucination.
+- Use `find_elements(query="...")` if you aren't sure of an element's exact name/ID before clicking.
+- Use `check_screen(question="...")` to verify an outcome on screen instead of guessing.
 - Only use `click_element(element_id=...)` or `click_coords(x_norm, y_norm, target_description)` if `click_target` says not found.
 - NEVER type `pilot` commands or interact with the terminal running Pilot itself.
 - NEVER put `\n`, `/n`, or newline escapes inside `type_text`. Type only clean plain text (e.g., `notepad` or `telescope`), and pass `submit=true` when you want to press Enter immediately after typing.
@@ -63,6 +65,24 @@ def _build_live_tools() -> list[types.Tool]:
                     "double_click": types.Schema(type=types.Type.BOOLEAN),
                 },
                 required=["target"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="find_elements",
+            description="Search current UI elements by name/keyword without clicking. Returns matching [id], type, name, and center.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"query": types.Schema(type=types.Type.STRING)},
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="check_screen",
+            description="Ask an independent visual verifier a yes/no question about the current screen instead of guessing.",
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={"question": types.Schema(type=types.Type.STRING)},
+                required=["question"],
             ),
         ),
         types.FunctionDeclaration(
@@ -366,6 +386,47 @@ async def run_live_stream_task(
                                     )
                                     continue
                                 state.step_count += 1
+
+                                if name == "find_elements":
+                                    q = str(args.get("query", "")).strip().lower()
+                                    matches = [
+                                        {
+                                            "id": el.id,
+                                            "type": el.control_type,
+                                            "name": el.name,
+                                            "center": el.center,
+                                            "enabled": el.is_enabled,
+                                        }
+                                        for el in state.elements
+                                        if q in el.name.lower() or q in el.automation_id.lower()
+                                    ][:8]
+                                    func_responses.append(
+                                        types.FunctionResponse(
+                                            name=name,
+                                            id=call.id,
+                                            response={"matches": matches, "window": state.window_title},
+                                        )
+                                    )
+                                    continue
+
+                                if name == "check_screen":
+                                    question = str(args.get("question", ""))
+                                    await _refresh_screen(ws, state, cfg, force_send_to=session)
+                                    assert state.capture is not None
+                                    som_chk, _ = render_som(
+                                        state.capture, state.elements, max_width=cfg.gemini.max_image_width
+                                    )
+                                    ver = await asyncio.to_thread(
+                                        brain.verify_goal_done, question, state.window_title, som_chk
+                                    )
+                                    func_responses.append(
+                                        types.FunctionResponse(
+                                            name=name,
+                                            id=call.id,
+                                            response={"answer": ver.is_done, "reason": ver.reason},
+                                        )
+                                    )
+                                    continue
 
                                 if name == "task_done":
                                     if not dry_run:

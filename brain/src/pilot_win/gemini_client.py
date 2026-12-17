@@ -198,9 +198,11 @@ class GeminiBrain:
     ) -> VerifyDoneResult:
         """Fast independent check that the user's goal is visibly complete (ported from Freefall's verify_done)."""
         prompt = (
-            f"USER GOAL: {goal}\n"
+            f"USER GOAL / QUESTION: {goal}\n"
             f"ACTIVE WINDOW: {window_title or '(unknown)'}\n\n"
-            "Look strictly at the current screenshot. Is the user's goal visibly and completely finished?"
+            "Look strictly at the current screenshot. Be skeptical and verify visual proof: "
+            "only return is_done=True if EVERY part of the goal/question is visibly satisfied on screen "
+            "(e.g. for a calculation, the final answer must be on screen; for a file/folder, it must be visible)."
         )
         thinking_cfg = (
             types.ThinkingConfig(thinking_budget=self.cfg.thinking_budget)
