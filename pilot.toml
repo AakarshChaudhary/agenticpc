@@ -6,9 +6,9 @@ port = 8765
 
 [gemini]
 # Set GEMINI_API_KEY in your environment or .env file
-planner_model = "gemini-3.5-flash-lite"
-grounding_model = "gemini-3.5-flash-lite"
-fallback_models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+planner_model = "gemini-2.5-flash"
+grounding_model = "gemini-2.5-flash"
+fallback_models = ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 # Gemini 4 Live streaming model (used with --stream)
 live_model = "gemini-4-live"
 live_thinking_level = "LOW"

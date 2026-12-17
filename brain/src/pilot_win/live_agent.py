@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -47,6 +48,7 @@ class _LiveState:
     element_table: str = ""
     last_hash: str = ""
     last_b64: str = ""
+    last_frame_sent_t: float = 0.0
     done_event: asyncio.Event = field(default_factory=asyncio.Event)
     step_count: int = 0
     answered_calls: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -240,9 +242,14 @@ async def _refresh_screen(
     state.element_table = table
 
     if force_send_to is not None:
+        # Gemini Live drops video frames sent faster than 1 fps (Freefall live/gemini.py).
+        elapsed = time.monotonic() - state.last_frame_sent_t
+        if elapsed < 1.02:
+            await asyncio.sleep(1.02 - elapsed)
         await force_send_to.send_realtime_input(
             media=types.Blob(data=som_jpeg, mime_type="image/jpeg")
         )
+        state.last_frame_sent_t = time.monotonic()
     return changed
 
 
@@ -285,6 +292,10 @@ async def run_live_stream_task(
     live_cfg = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        media_resolution=types.MediaResolution.MEDIA_RESOLUTION_MEDIUM,
+        context_window_compression=types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow(),
+        ),
         thinking_config=types.ThinkingConfig(thinking_level=cfg.gemini.live_thinking_level),
         tools=_build_live_tools(),
         system_instruction=types.Content(
@@ -337,6 +348,7 @@ async def run_live_stream_task(
                             await session.send_realtime_input(
                                 media=types.Blob(data=som_jpeg, mime_type="image/jpeg")
                             )
+                            state.last_frame_sent_t = time.monotonic()
                     except Exception:
                         pass
 
@@ -663,7 +675,7 @@ async def run_live_stream_task(
                                     "executed": res.get("detail"),
                                     "screen_changed": changed,
                                     "window": state.window_title,
-                                    "elements": state.element_table,
+                                    "element_count": len(state.elements),
                                 }
                                 if note:
                                     console.print(f"  [yellow]{note}[/yellow]")
@@ -705,9 +717,8 @@ async def run_live_stream_task(
                         await _refresh_screen(ws, state, cfg, force_send_to=session)
                         await session.send_realtime_input(
                             text=(
-                                f"ACTIVE WINDOW: {state.window_title or '(unknown)'}\n"
-                                f"UI ELEMENTS:\n{state.element_table or '(none)'}\n"
-                                "Continue executing the next tool call until the goal is complete, then call task_done."
+                                f"ACTIVE WINDOW: {state.window_title or '(unknown)'}. "
+                                "Do not narrate—call the next tool (click_target, type_text, press_hotkey, find_elements, or task_done) now."
                             )
                         )
 

@@ -43,12 +43,7 @@ def main() -> None:
     parser.add_argument(
         "--stream",
         action="store_true",
-        help="Use Gemini 4 Live bidirectional WebSocket streaming (default)",
-    )
-    parser.add_argument(
-        "--batch",
-        action="store_true",
-        help="Use turn-by-turn REST planner instead of Gemini 4 Live streaming",
+        help="Use Gemini 4 Live bidirectional WebSocket streaming",
     )
     args = parser.parse_args()
 
@@ -72,12 +67,12 @@ def main() -> None:
     bg_mode = args.background or cfg.agent.background_mode
 
     try:
-        if args.batch:
-            asyncio.run(run_task(goal_text, cfg, live=live_mode, background=bg_mode))
-        else:
+        if args.stream:
             asyncio.run(
                 run_live_stream_task(goal_text, cfg, live=live_mode, background=bg_mode)
             )
+        else:
+            asyncio.run(run_task(goal_text, cfg, live=live_mode, background=bg_mode))
     except KeyboardInterrupt:
         console.print("\n[yellow]Interrupted by user.[/yellow]")
 
