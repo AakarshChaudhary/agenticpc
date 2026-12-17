@@ -54,6 +54,8 @@ def render_som(
         if len(name_clean) > 60:
             name_clean = name_clean[:57] + "..."
         flags = []
+        if not el.is_enabled:
+            flags.append("disabled")
         if el.supports_invoke:
             flags.append("invoke")
         if el.supports_value:
@@ -68,7 +70,7 @@ def render_som(
         img = img.resize((max_width, new_h), Image.Resampling.BILINEAR)
 
     out = io.BytesIO()
-    img.save(out, format="JPEG", quality=80)
+    img.save(out, format="JPEG", quality=72)
     return out.getvalue(), "\n".join(lines)
 
 

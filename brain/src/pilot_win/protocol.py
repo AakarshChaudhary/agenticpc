@@ -108,3 +108,22 @@ class CropRefineResult(BaseModel):
     x_norm: int = Field(description="Refined X [0..1000] inside the cropped image.")
     y_norm: int = Field(description="Refined Y [0..1000] inside the cropped image.")
     confidence: str = Field(description="high, medium, or low")
+
+
+class VerifyDoneResult(BaseModel):
+    is_done: bool = Field(description="True only if the user's goal is visibly complete on screen.")
+    reason: str = Field(description="Brief visual evidence supporting or refuting completion.")
+
+
+class PlannerBatch(BaseModel):
+    thought: str = Field(
+        description="Brief observation of the current screen and plan for this turn."
+    )
+    actions: list[PlannerAction] = Field(
+        description=(
+            "1 to 6 confident sequential actions for this turn (e.g., click input, type_text, hotkey enter). "
+            "Stop the list at any action that opens an app, loads a page, or changes the screen."
+        ),
+        min_length=1,
+        max_length=6,
+    )

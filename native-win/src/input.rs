@@ -4,14 +4,14 @@ use std::thread;
 use std::time::Duration;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN,
-    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE,
-    MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
-    MOUSEINPUT, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1,
-    VK_F10, VK_F11, VK_F12, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_HOME,
-    VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP,
+    MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+    MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY,
+    VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F10, VK_F11, VK_F12,
+    VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU,
+    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
@@ -106,7 +106,7 @@ pub fn move_mouse(x: i32, y: i32) -> Result<()> {
     let glide_ms: u64 = std::env::var("PILOT_GLIDE_MS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(150);
+        .unwrap_or(50);
 
     if glide_ms == 0 {
         return move_mouse_instant(x, y);
@@ -125,8 +125,8 @@ pub fn move_mouse(x: i32, y: i32) -> Result<()> {
         return move_mouse_instant(x, y);
     }
 
-    let steps = ((dist / 35.0).round() as u64).clamp(10, 22);
-    let step_delay = Duration::from_millis((glide_ms / steps).max(5));
+    let steps = ((dist / 60.0).round() as u64).clamp(4, 10);
+    let step_delay = Duration::from_millis((glide_ms / steps).max(4));
 
     for i in 1..=steps {
         if is_aborted() {
@@ -290,19 +290,43 @@ fn parse_vk(name: &str) -> Result<VIRTUAL_KEY> {
     Ok(vk)
 }
 
+fn is_extended_vk(vk: VIRTUAL_KEY) -> bool {
+    matches!(
+        vk,
+        VK_LWIN | VK_RWIN | VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_DELETE
+    )
+}
+
 pub fn hotkey(keys: &[String]) -> Result<()> {
     if keys.is_empty() {
         bail!("Empty hotkey list");
     }
     let vks: Vec<VIRTUAL_KEY> = keys.iter().map(|k| parse_vk(k)).collect::<Result<_>>()?;
-    let mut inputs = Vec::with_capacity(vks.len() * 2);
-    for &vk in &vks {
-        inputs.push(key_input(vk, 0, Default::default()));
+    // Press modifiers/keys in order with a brief hold so Windows shell shortcuts
+    // (especially Win+R, Win, Alt+Tab) register reliably.
+    for (i, &vk) in vks.iter().enumerate() {
+        let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) as u16 };
+        let flags = if is_extended_vk(vk) {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            Default::default()
+        };
+        send_inputs(&[key_input(vk, scan, flags)])?;
+        if i + 1 < vks.len() {
+            thread::sleep(Duration::from_millis(20));
+        }
     }
+    thread::sleep(Duration::from_millis(20));
     for &vk in vks.iter().rev() {
-        inputs.push(key_input(vk, 0, KEYEVENTF_KEYUP));
+        let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) as u16 };
+        let mut flags = KEYEVENTF_KEYUP;
+        if is_extended_vk(vk) {
+            flags |= KEYEVENTF_EXTENDEDKEY;
+        }
+        send_inputs(&[key_input(vk, scan, flags)])?;
+        thread::sleep(Duration::from_millis(12));
     }
-    send_inputs(&inputs)
+    Ok(())
 }
 
 pub fn release_all_keys() {

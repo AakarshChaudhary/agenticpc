@@ -16,7 +16,7 @@ live_fps = 1.0
 # Enable 2nd-pass crop-and-zoom verification when falling back to raw pixel coordinates
 crop_verify = true
 # Downscale screenshot width sent to Gemini for faster upload & vision tokenization (preserves exact click coords)
-max_image_width = 1280
+max_image_width = 1024
 # Set thinking_budget = 0 for fastest response; set null to use model default
 thinking_budget = 0
 temperature = 0.1
@@ -27,7 +27,7 @@ dry_run_default = true
 # Maximum observe-plan-act iterations per task
 max_steps = 30
 # Delay in milliseconds after executing an action before capturing the next frame
-step_delay_ms = 250
+step_delay_ms = 120
 # Use Windows UI Automation Invoke/Value patterns when available without moving the mouse
 background_mode = false
 # Maximum UIA elements to include in Set-of-Mark annotation

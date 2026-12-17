@@ -7,6 +7,7 @@ from rich.panel import Panel
 from .config import AppConfig
 from .gemini_client import GeminiBrain
 from .grounding import resolve_action_payload
+from .loop_guard import LoopGuard, wait_for_screen_settle
 from .safety import check_safety
 from .som import render_som
 from .ws_client import NativeWinClient
@@ -45,6 +46,7 @@ async def run_task(
     )
 
     history: list[str] = []
+    guard = LoopGuard()
     finished = False
 
     try:
@@ -63,8 +65,8 @@ async def run_task(
                 capture, ui_tree.elements, max_width=cfg.gemini.max_image_width
             )
 
-            action = await asyncio.to_thread(
-                brain.plan_next_step,
+            batch = await asyncio.to_thread(
+                brain.plan_next_batch,
                 goal,
                 ui_tree.window_title,
                 element_table,
@@ -73,52 +75,126 @@ async def run_task(
             )
 
             console.print(f"\n[bold cyan]Step {step}/{cfg.agent.max_steps}[/bold cyan]")
-            console.print(f"  Thought: {action.thought}")
+            console.print(f"  Thought: {batch.thought} ({len(batch.actions)} action(s))")
 
-            if action.action_type == "done":
-                console.print(f"[bold green]DONE:[/bold green] {action.final_message or 'Goal completed.'}")
-                finished = True
-                break
+            batch_executed = False
+            last_action = batch.actions[-1]
+            batch_notes: list[str] = []
 
-            if action.action_type == "fail":
-                console.print(f"[bold red]FAILED:[/bold red] {action.final_message or 'Cannot complete goal.'}")
-                finished = True
-                break
+            for idx, action in enumerate(batch.actions[:6]):
+                if client.aborted:
+                    console.print("[bold red]Stopping loop due to kill switch.[/bold red]")
+                    finished = True
+                    break
 
-            if action.action_type == "wait":
-                console.print("  Waiting 1.5s for UI to settle...")
-                history.append(f"Step {step}: wait")
-                await asyncio.sleep(1.5)
-                continue
+                if action.action_type == "done":
+                    if live and not batch_executed and step == 1:
+                        ver = await asyncio.to_thread(
+                            brain.verify_goal_done, goal, ui_tree.window_title, som_jpeg
+                        )
+                        if not ver.is_done:
+                            console.print(f"  [yellow]Done rejected by verifier:[/yellow] {ver.reason}")
+                            history.append(
+                                f"Step {step}: DONE_REJECTED ({ver.reason}). Continue until visibly complete."
+                            )
+                            break
+                    console.print(f"[bold green]DONE:[/bold green] {action.final_message or 'Goal completed.'}")
+                    finished = True
+                    break
 
-            payload, ground_method = await asyncio.to_thread(
-                resolve_action_payload,
-                action,
-                capture,
-                ui_tree.elements,
-                brain,
-                cfg.gemini.crop_verify,
-                background,
-            )
-            console.print(f"  Grounding: [magenta]{ground_method}[/magenta]")
+                if action.action_type == "fail":
+                    console.print(f"[bold red]FAILED:[/bold red] {action.final_message or 'Cannot complete goal.'}")
+                    finished = True
+                    break
 
-            allowed, safety_msg = check_safety(action, cfg.safety, dry_run=dry_run)
-            if not allowed and not dry_run:
-                console.print(f"  [yellow]Skipped:[/yellow] {safety_msg}")
-                history.append(f"Step {step}: BLOCKED ({safety_msg})")
-                break
+                if action.action_type == "wait":
+                    console.print("  Waiting 1.5s for UI to settle...")
+                    batch_notes.append("wait")
+                    await asyncio.sleep(1.5)
+                    break
 
-            res = await client.execute_action(payload, dry_run=dry_run)
-            if dry_run:
-                console.print(f"  [green]DRY-RUN:[/green] {res.get('detail')}")
-                history.append(f"Step {step} (dry-run): {ground_method}")
-                # In dry-run, stop after previewing unless we want multi-step simulation
-                finished = True
-                break
-            else:
+                allowed_loop, loop_msg = guard.check_before_action(action, capture.frame_hash)
+                if not allowed_loop:
+                    console.print(f"  [bold yellow]Loop Guard:[/bold yellow] {loop_msg}")
+                    history.append(f"Step {step}: {loop_msg}")
+                    if guard.should_abort_stale():
+                        console.print("[bold red]ABORTED:[/bold red] Agent stuck in repetitive no-op loop.")
+                        finished = True
+                    break
+
+                try:
+                    payload, ground_method = await asyncio.to_thread(
+                        resolve_action_payload,
+                        action,
+                        capture,
+                        ui_tree.elements,
+                        brain,
+                        cfg.gemini.crop_verify,
+                        background,
+                    )
+                except ValueError as err:
+                    console.print(f"  [yellow]Grounding error:[/yellow] {err}")
+                    history.append(f"Step {step}: GROUNDING_ERROR ({err})")
+                    break
+                console.print(f"  [{idx + 1}] Grounding: [magenta]{ground_method}[/magenta]")
+
+                allowed, safety_msg = check_safety(action, cfg.safety, dry_run=dry_run)
+                if not allowed and not dry_run:
+                    console.print(f"  [yellow]Skipped:[/yellow] {safety_msg}")
+                    history.append(f"Step {step}: BLOCKED ({safety_msg})")
+                    finished = True
+                    break
+
+                res = await client.execute_action(payload, dry_run=dry_run)
+                if dry_run:
+                    console.print(f"  [green]DRY-RUN:[/green] {res.get('detail')}")
+                    history.append(f"Step {step} (dry-run): {ground_method}")
+                    finished = True
+                    break
+
                 console.print(f"  [green]Executed ({res.get('method')}):[/green] {res.get('detail')}")
-                history.append(f"Step {step}: {ground_method} -> {res.get('detail')}")
-                await asyncio.sleep(cfg.agent.step_delay_ms / 1000.0)
+                batch_executed = True
+                last_action = action
+                batch_notes.append(f"{ground_method} -> {res.get('detail')}")
+                # Stop the batch after window/dialog-opening hotkeys (Win, Win+R, Alt+Tab, Ctrl+T, Enter)
+                # so the next turn observes the newly opened UI before typing.
+                if action.action_type == "hotkey":
+                    keys_l = {k.lower() for k in (action.keys or [])}
+                    if keys_l & {"win", "super", "cmd", "alt", "enter", "return"} or (
+                        "ctrl" in keys_l and bool(keys_l & {"t", "n", "w", "o", "l"})
+                    ):
+                        break
+                if idx + 1 < len(batch.actions[:6]):
+                    await asyncio.sleep(0.04)
+
+            if finished:
+                break
+
+            if batch_executed:
+                max_wait = max(
+                    cfg.agent.step_delay_ms,
+                    850 if last_action.action_type == "hotkey" else 350,
+                )
+                settled = await wait_for_screen_settle(
+                    client, capture.frame_hash, min_wait_ms=80, max_wait_ms=max_wait
+                )
+                changed, note = guard.record_after_action(
+                    last_action, capture.frame_hash, settled.frame_hash
+                )
+                summary = " ; ".join(batch_notes)
+                if not changed:
+                    console.print(f"  [yellow]{note}[/yellow]")
+                    history.append(f"Step {step}: {summary} | {note}")
+                    if guard.should_abort_stale():
+                        console.print(
+                            "[bold red]ABORTED:[/bold red] Too many consecutive actions with no screen change."
+                        )
+                        finished = True
+                        break
+                else:
+                    history.append(f"Step {step}: {summary}")
+            elif batch_notes:
+                history.append(f"Step {step}: {' ; '.join(batch_notes)}")
         if not finished:
             console.print(
                 f"\n[bold yellow]STOPPED:[/bold yellow] Reached max_steps ({cfg.agent.max_steps}) before finishing."

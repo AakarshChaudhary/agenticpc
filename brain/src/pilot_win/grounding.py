@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from .gemini_client import GeminiBrain
+from .loop_guard import match_uia_target
 from .protocol import CaptureData, PlannerAction, UiElement
 from .som import crop_around
 
@@ -40,7 +41,17 @@ def resolve_action_payload(
             rid = None
             method = f"Vision[{action.x_norm},{action.y_norm}]->({cx},{cy})"
 
-            if crop_verify and action.target_description:
+            snapped = (
+                match_uia_target(action.target_description, elements, near_xy=(cx, cy))
+                if action.target_description
+                else None
+            )
+            if snapped is not None:
+                matched_el = snapped
+                cx, cy = snapped.center
+                rid = snapped.runtime_id
+                method += f" -> UIASnap[{snapped.id}] '{snapped.name}' @({cx},{cy})"
+            elif crop_verify and action.target_description:
                 crop_bytes, cx1, cy1, cw, ch = crop_around(capture, cx, cy, box_size=320)
                 refined = brain.refine_coordinates(action.target_description, crop_bytes)
                 if refined.confidence in ("high", "medium"):
@@ -48,6 +59,10 @@ def resolve_action_payload(
                     cy = _norm_to_phys(refined.y_norm, cy1, ch)
                     method += f" -> CropVerify({refined.confidence})@({cx},{cy})"
         else:
+            if action.element_id is not None:
+                raise ValueError(
+                    f"Invalid element_id={action.element_id}: not found in current UIA element list."
+                )
             raise ValueError("Click action missing both element_id and x_norm/y_norm")
 
         button = "right" if action.action_type == "right_click" else "left"
