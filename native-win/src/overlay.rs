@@ -9,9 +9,10 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, PeekMessageW, RegisterClassExW,
-    ShowWindow, TranslateMessage, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW, MSG, PM_REMOVE,
-    SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    SetWindowDisplayAffinity, ShowWindow, TranslateMessage, UpdateLayeredWindow, CS_HREDRAW,
+    CS_VREDRAW, MSG, PM_REMOVE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WDA_EXCLUDEFROMCAPTURE,
+    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use crate::protocol::Rect;
@@ -96,6 +97,11 @@ unsafe fn run_overlay_loop(rx: mpsc::Receiver<OverlayCmd>) {
             return;
         }
     };
+
+    // Hide the highlight ring from BitBlt/CAPTUREBLT so screenshots and frame hashes stay clean.
+    if SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_err() {
+        warn!("Could not set WDA_EXCLUDEFROMCAPTURE on overlay window");
+    }
 
     let mut active_until: Option<Instant> = None;
     let mut active_start = Instant::now();
