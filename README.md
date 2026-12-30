@@ -4,10 +4,10 @@ A native Windows desktop control agent combining a **Rust** senses-and-actuator 
 
 ## Features
 
-- **Gemini Live Streaming + Automatic Fallback**: Uses Gemini Live bidirectional WebSocket streaming (`gemini-4-live` by default) and automatically falls back to the turn-by-turn planner (`gemini-2.5-flash`) if the live stream is unavailable.
+- **Gemini Live Streaming**: Uses Gemini Live bidirectional WebSocket streaming (`gemini-4-live` by default) — single fastest mode with no extra mode flags.
 - **Deterministic Fast-Path Commands**: Handles common app launches, window controls, and quick actions locally before invoking the LLM.
 - **Per-Monitor V2 DPI-Aware Capture**: `BitBlt` + `CAPTUREBLT` virtual screen capture with FNV-1a frame hashing and JPEG encoding (`quality=72`).
-- **Fast Filtered Windows UI Automation (`IUIAutomation`)**: Single `FindAllBuildCache` query with an `OrCondition` for interactive control types and `IsOffscreen == false`, Chromium/Electron `WM_GETOBJECT` wake-up, and optional **Background Mode** (`InvokePattern` / `ValuePattern`).
+- **Fast Filtered Windows UI Automation (`IUIAutomation`)**: Single `FindAllBuildCache` query with an `OrCondition` for interactive control types and `IsOffscreen == false`, plus Chromium/Electron `WM_GETOBJECT` wake-up.
 - **Accurate Grounding**: Clean screenshots paired with compact normalized `[role, label, center_x, center_y]` control hints, native aim-snapping onto UIA centers, and optional 2nd-pass crop-and-zoom verification (`crop_verify`).
 - **Clean Click Highlight Overlay**: Visual target ring uses `WDA_EXCLUDEFROMCAPTURE` so you can see where Pilot clicks without polluting screenshots or frame diffs.
 - **Loop Guard & Screen-Settle Detection**: Blocks repetitive no-op actions and waits for real visual updates before planning the next step.
@@ -71,13 +71,12 @@ uv run pilot "Open Calculator, compute 24 * 7, and tell me the result"
 ### CLI Options
 
 ```text
-pilot <goal...> [--background] [--model MODEL] [-y | --yes]
+pilot <goal...> [--model MODEL] [-y | --yes]
 ```
 
 | Flag | Description |
 | --- | --- |
 | `goal` | Natural-language task for Pilot to execute |
-| `--background` | Prefer Windows UIA `Invoke`/`Value` patterns without moving the physical cursor (also queries UIA `RuntimeId`s) |
 | `--model MODEL` | Override the configured Gemini model (planner, grounding, and live model) |
 | `-y`, `--yes` | Skip interactive safety confirmation prompts |
 
@@ -95,9 +94,6 @@ uv run pilot "Open Chrome, search for Rust UI Automation FindAll on Google, and 
 
 # Window management
 uv run pilot "Open Notepad and Calculator side by side"
-
-# Background UIA mode (no cursor movement)
-uv run pilot --background "Open Calculator and compute 15 + 27"
 ```
 
 ## Configuration (`pilot.toml`)
@@ -122,7 +118,6 @@ temperature = 0.1
 [agent]
 max_steps = 30
 step_delay_ms = 100
-background_mode = false
 max_ui_elements = 64
 
 [safety]
@@ -166,7 +161,6 @@ agentic-pc/
     ├── src/pilot_win/
     │   ├── cli.py              # `pilot` CLI entrypoint
     │   ├── live_agent.py       # Gemini Live streaming loop
-    │   ├── agent.py            # Turn-by-turn planner fallback loop (with step timing logs)
     │   ├── gemini_client.py    # Gemini API wrapper, retries, verification & crop refinement
     │   ├── grounding.py        # Aim-snapping & action payload resolution
     │   ├── local_commands.py   # Fast-path local command matching
@@ -190,8 +184,6 @@ cd brain
 uv run pytest
 ```
 
-In the turn-by-turn fallback loop (`agent.py`), each step prints timing metrics (`capture_ms`, `uia_ms`, `llm_ms`) to help benchmark capture, UIA, and model latency.
-
 ## Troubleshooting
 
 - **`linker 'link.exe' not found` when running `cargo build`**
@@ -200,7 +192,3 @@ In the turn-by-turn fallback loop (`agent.py`), each step prints timing metrics 
   Ensure `.env` exists at the repository root (next to `pilot.toml`) and contains a valid `GEMINI_API_KEY=...`.
 - **Connection refused on `ws://127.0.0.1:8765`**
   Start `pilot-native.exe` in Terminal 1 before running `uv run pilot ...` in Terminal 2, and confirm `[server]` host/port in `pilot.toml` matches `PILOT_WS_ADDR`.
-- **Live stream unavailable**
-  Pilot automatically falls back to `planner_model` (default `gemini-2.5-flash`) if the configured `live_model` is unavailable for your API key.
-- **Background mode clicks don't work on some apps**
-  Not all Windows/Electron/UWP controls expose UIA `InvokePattern` or `ValuePattern`; Pilot automatically falls back to `SendInput` when a background pattern call fails.

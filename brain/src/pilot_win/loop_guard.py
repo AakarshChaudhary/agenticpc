@@ -59,6 +59,7 @@ class LoopGuard:
         self.consecutive_no_change: int = 0
         self._last_fp: str = ""
         self._consecutive_same_fp: int = 0
+        self._recent_fps: list[str] = []
 
     def check_before_action(
         self, action: PlannerAction, current_frame_hash: str
@@ -74,6 +75,17 @@ class LoopGuard:
                 f"LOOP_BLOCKED: Action '{fp}' already ran {self._consecutive_same_fp} times in a row. "
                 "Do NOT repeat it; choose a different target or strategy.",
             )
+        if action.action_type not in ("scroll", "wait") and len(self._recent_fps) >= 5:
+            candidate = self._recent_fps + [fp]
+            for cycle_len in range(3, 7):
+                if len(candidate) >= 2 * cycle_len and (
+                    candidate[-cycle_len:] == candidate[-2 * cycle_len : -cycle_len]
+                ):
+                    return (
+                        False,
+                        f"LOOP_BLOCKED: Repeating {cycle_len}-step action cycle ending in '{fp}'. "
+                        "Check the current screenshot — if the goal is already complete, call task_done(summary=...) immediately.",
+                    )
         count = self._state_action_counts.get((fp, current_frame_hash), 0)
         if count >= self.max_same_state_repeats:
             return (
@@ -101,6 +113,9 @@ class LoopGuard:
         else:
             self._last_fp = fp
             self._consecutive_same_fp = 1
+        self._recent_fps.append(fp)
+        if len(self._recent_fps) > 16:
+            self._recent_fps = self._recent_fps[-16:]
         key = (fp, hash_before)
         self._state_action_counts[key] = self._state_action_counts.get(key, 0) + 1
 

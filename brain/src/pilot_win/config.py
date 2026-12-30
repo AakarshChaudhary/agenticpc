@@ -30,7 +30,6 @@ class GeminiConfig(BaseModel):
 class AgentConfig(BaseModel):
     max_steps: int = 30
     step_delay_ms: int = 250
-    background_mode: bool = False
     max_ui_elements: int = 120
 
 

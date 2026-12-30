@@ -134,3 +134,26 @@ def test_planner_batch_validates_1_to_6_actions() -> None:
         ],
     )
     assert len(batch.actions) == 3
+
+
+def test_loop_guard_blocks_repeating_cycle_even_when_screen_changes() -> None:
+    guard = LoopGuard()
+    cycle = [
+        PlannerAction(thought="four", action_type="click", element_id=25),
+        PlannerAction(thought="mul", action_type="click", element_id=17),
+        PlannerAction(thought="seven", action_type="click", element_id=28),
+        PlannerAction(thought="eq", action_type="click", element_id=20),
+    ]
+    for i, act in enumerate(cycle):
+        ok, _ = guard.check_before_action(act, f"h{i}")
+        assert ok
+        guard.record_after_action(act, f"h{i}", f"h{i + 1}")
+
+    for i, act in enumerate(cycle[:-1]):
+        ok, _ = guard.check_before_action(act, f"h{i + 10}")
+        assert ok
+        guard.record_after_action(act, f"h{i + 10}", f"h{i + 11}")
+
+    ok, msg = guard.check_before_action(cycle[-1], "h20")
+    assert not ok
+    assert msg is not None and "cycle" in msg
