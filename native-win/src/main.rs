@@ -5,6 +5,7 @@ mod killswitch;
 mod overlay;
 mod protocol;
 mod uia;
+mod window_ctrl;
 
 use anyhow::Result;
 use futures_util::{SinkExt, StreamExt};
@@ -91,8 +92,12 @@ async fn handle_request(req: WsRequest) -> WsResponse {
             id,
             max_elements,
             desktop,
+            background_mode,
         } => {
-            match tokio::task::spawn_blocking(move || uia::get_ui_tree(max_elements, desktop)).await
+            match tokio::task::spawn_blocking(move || {
+                uia::get_ui_tree(max_elements, desktop, background_mode)
+            })
+            .await
             {
                 Ok(Ok(data)) => WsResponse::UiTreeResult { id, data },
                 Ok(Err(e)) => WsResponse::Error {
@@ -240,6 +245,18 @@ fn execute_live_action(action: ActionRequest) -> Result<(String, String)> {
                 "send_input_hotkey".to_string(),
                 format!("Pressed hotkey {:?}", keys),
             ))
+        }
+        ActionRequest::LaunchApp { name } => {
+            let detail = window_ctrl::launch_app(&name)?;
+            Ok(("win32_launch_app".to_string(), detail))
+        }
+        ActionRequest::WindowControl {
+            operation,
+            target,
+            target2,
+        } => {
+            let detail = window_ctrl::window_control(&operation, &target, target2.as_deref())?;
+            Ok(("win32_window_control".to_string(), detail))
         }
     }
 }

@@ -19,11 +19,6 @@ def main() -> None:
     )
     parser.add_argument("goal", nargs="+", help="Natural language task to perform")
     parser.add_argument(
-        "--live",
-        action="store_true",
-        help="Execute real clicks and keystrokes (default is --dry-run preview)",
-    )
-    parser.add_argument(
         "--background",
         action="store_true",
         help="Prefer Windows UIA Invoke/Value patterns without moving the physical cursor",
@@ -39,11 +34,6 @@ def main() -> None:
         "--yes",
         action="store_true",
         help="Skip interactive safety confirmation prompts",
-    )
-    parser.add_argument(
-        "--stream",
-        action="store_true",
-        help="Use Gemini 4 Live bidirectional WebSocket streaming",
     )
     args = parser.parse_args()
 
@@ -63,16 +53,16 @@ def main() -> None:
         sys.exit(1)
 
     goal_text = " ".join(args.goal)
-    live_mode = args.live or (not cfg.agent.dry_run_default)
     bg_mode = args.background or cfg.agent.background_mode
 
     try:
-        if args.stream:
-            asyncio.run(
-                run_live_stream_task(goal_text, cfg, live=live_mode, background=bg_mode)
+        try:
+            asyncio.run(run_live_stream_task(goal_text, cfg, background=bg_mode))
+        except Exception as live_err:
+            console.print(
+                f"\n[yellow]Live stream unavailable ({live_err}); falling back to {cfg.gemini.planner_model}...[/yellow]"
             )
-        else:
-            asyncio.run(run_task(goal_text, cfg, live=live_mode, background=bg_mode))
+            asyncio.run(run_task(goal_text, cfg, background=bg_mode))
     except KeyboardInterrupt:
         console.print("\n[yellow]Interrupted by user.[/yellow]")
 

@@ -9,12 +9,12 @@ port = 8765
 planner_model = "gemini-2.5-flash"
 grounding_model = "gemini-2.5-flash"
 fallback_models = ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
-# Gemini 4 Live streaming model (used with --stream)
+# Gemini 4 Live streaming model
 live_model = "gemini-4-live"
 live_thinking_level = "LOW"
 live_fps = 1.0
-# Enable 2nd-pass crop-and-zoom verification when falling back to raw pixel coordinates
-crop_verify = true
+# Enable 2nd-pass crop-and-zoom verification only when UIA aim-snap misses (false = faster)
+crop_verify = false
 # Downscale screenshot width sent to Gemini for faster upload & vision tokenization (preserves exact click coords)
 max_image_width = 1024
 # Set thinking_budget = 0 for fastest response; set null to use model default
@@ -22,16 +22,14 @@ thinking_budget = 0
 temperature = 0.1
 
 [agent]
-# Default is dry-run (plans & previews without clicking/typing). Pass --live to execute.
-dry_run_default = true
 # Maximum observe-plan-act iterations per task
 max_steps = 30
 # Delay in milliseconds after executing an action before capturing the next frame
-step_delay_ms = 120
+step_delay_ms = 100
 # Use Windows UI Automation Invoke/Value patterns when available without moving the mouse
 background_mode = false
-# Maximum UIA elements to include in Set-of-Mark annotation
-max_ui_elements = 120
+# Maximum UIA elements to include in control hints (Jiwa uses 64 for fast, accurate prompts)
+max_ui_elements = 64
 
 [safety]
 # Temporarily disabled so terminal confirmation doesn't steal focus from target apps

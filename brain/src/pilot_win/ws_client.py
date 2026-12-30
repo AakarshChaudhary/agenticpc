@@ -69,17 +69,28 @@ class NativeWinClient:
         self.aborted = False
         await self._request({"type": "reset_abort"})
 
+    async def get_screen_info(self) -> dict[str, Any]:
+        resp = await self._request({"type": "get_screen_info"})
+        return resp["data"]
+
     async def capture_screen(self, fmt: str = "jpeg") -> CaptureData:
         resp = await self._request({"type": "capture_screen", "format": fmt})
         return CaptureData.model_validate(resp["data"])
 
-    async def get_ui_tree(self, max_elements: int = 120, desktop: bool = False) -> UiTreeData:
+    async def get_ui_tree(
+        self, max_elements: int = 120, desktop: bool = False, background_mode: bool = False
+    ) -> UiTreeData:
         resp = await self._request(
-            {"type": "get_ui_tree", "max_elements": max_elements, "desktop": desktop}
+            {
+                "type": "get_ui_tree",
+                "max_elements": max_elements,
+                "desktop": desktop,
+                "background_mode": background_mode,
+            }
         )
         return UiTreeData.model_validate(resp["data"])
 
-    async def execute_action(self, action: dict[str, Any], dry_run: bool = True) -> dict[str, Any]:
+    async def execute_action(self, action: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         resp = await self._request(
             {"type": "execute_action", "action": action, "dry_run": dry_run}
         )

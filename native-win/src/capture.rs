@@ -115,7 +115,7 @@ pub fn capture_virtual_screen(format: &str) -> Result<CaptureResult> {
     let mut encoded = Vec::new();
     let out_fmt = if format.eq_ignore_ascii_case("jpeg") || format.eq_ignore_ascii_case("jpg") {
         let mut cursor = Cursor::new(&mut encoded);
-        let encoder = JpegEncoder::new_with_quality(&mut cursor, 85);
+        let encoder = JpegEncoder::new_with_quality(&mut cursor, 72);
         encoder.write_image(&rgb_bytes, vw as u32, vh as u32, ColorType::Rgb8.into())?;
         "jpeg"
     } else {

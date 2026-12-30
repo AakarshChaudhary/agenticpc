@@ -52,7 +52,7 @@ def test_som_and_uia_grounding_with_negative_virtual_origin() -> None:
     )
     som_bytes, table = render_som(cap, [el])
     assert len(som_bytes) > 0
-    assert '[1] Button "Save" @(-1770,120) (invoke)' in table
+    assert '["button", "Save", 78, 111]' in table
 
     action = PlannerAction(
         thought="Click Save",

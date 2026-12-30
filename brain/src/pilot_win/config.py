@@ -21,14 +21,13 @@ class GeminiConfig(BaseModel):
     live_model: str = "gemini-4-live"
     live_thinking_level: str = "LOW"
     live_fps: float = 1.0
-    crop_verify: bool = True
+    crop_verify: bool = False
     max_image_width: int = 1280
     thinking_budget: int | None = 0
     temperature: float = 0.1
 
 
 class AgentConfig(BaseModel):
-    dry_run_default: bool = True
     max_steps: int = 30
     step_delay_ms: int = 250
     background_mode: bool = False

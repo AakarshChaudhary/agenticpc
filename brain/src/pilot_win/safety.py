@@ -12,7 +12,7 @@ console = Console()
 def check_safety(
     action: PlannerAction,
     safety_cfg: SafetyConfig,
-    dry_run: bool,
+    dry_run: bool = False,
 ) -> tuple[bool, str]:
     """Unified safety gate for local action guardrails.
 

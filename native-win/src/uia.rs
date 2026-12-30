@@ -1,26 +1,32 @@
 use anyhow::{bail, Result};
 use std::collections::VecDeque;
-use windows::core::{Interface, BSTR};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use std::time::{Duration, Instant};
+use windows::core::{Interface, BSTR, VARIANT};
+use windows::Win32::Foundation::{LPARAM, POINT, WPARAM};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 use windows::Win32::System::Ole::{
     SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
 };
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
-    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern,
-    UIA_ButtonControlTypeId, UIA_CheckBoxControlTypeId, UIA_ComboBoxControlTypeId,
-    UIA_CONTROLTYPE_ID, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
-    UIA_HyperlinkControlTypeId, UIA_InvokePatternId, UIA_ListItemControlTypeId,
-    UIA_MenuItemControlTypeId, UIA_PaneControlTypeId, UIA_RadioButtonControlTypeId,
-    UIA_SelectionItemPatternId, UIA_TabItemControlTypeId, UIA_TextControlTypeId,
-    UIA_TogglePatternId, UIA_ValuePatternId, UIA_WindowControlTypeId,
+    CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement,
+    IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationTreeWalker, IUIAutomationValuePattern, TreeScope_Descendants,
+    UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId, UIA_ButtonControlTypeId,
+    UIA_CheckBoxControlTypeId, UIA_ClassNamePropertyId, UIA_ComboBoxControlTypeId,
+    UIA_CONTROLTYPE_ID, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId,
+    UIA_EditControlTypeId, UIA_HyperlinkControlTypeId, UIA_ImageControlTypeId,
+    UIA_InvokePatternId, UIA_IsEnabledPropertyId, UIA_IsOffscreenPropertyId,
+    UIA_IsPasswordPropertyId, UIA_ListItemControlTypeId, UIA_MenuItemControlTypeId,
+    UIA_NamePropertyId, UIA_PaneControlTypeId, UIA_ProcessIdPropertyId,
+    UIA_RadioButtonControlTypeId, UIA_SelectionItemPatternId, UIA_TabItemControlTypeId,
+    UIA_TextControlTypeId, UIA_TogglePatternId, UIA_ValuePatternId, UIA_WindowControlTypeId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowTextW, SendMessageTimeoutW, OBJID_CLIENT, SMTO_ABORTIFHUNG,
-    WM_GETOBJECT,
+    GetAncestor, GetForegroundWindow, GetWindowTextW, SendMessageTimeoutW, WindowFromPoint,
+    GA_ROOT, OBJID_CLIENT, SMTO_ABORTIFHUNG, WM_GETOBJECT,
 };
 
 use crate::capture::get_screen_info;
@@ -53,17 +59,20 @@ fn control_type_name(ct: UIA_CONTROLTYPE_ID) -> &'static str {
     }
 }
 
+const INTERACTIVE_CONTROL_TYPES: &[UIA_CONTROLTYPE_ID] = &[
+    UIA_ButtonControlTypeId,
+    UIA_EditControlTypeId,
+    UIA_MenuItemControlTypeId,
+    UIA_ListItemControlTypeId,
+    UIA_TabItemControlTypeId,
+    UIA_HyperlinkControlTypeId,
+    UIA_CheckBoxControlTypeId,
+    UIA_RadioButtonControlTypeId,
+    UIA_ComboBoxControlTypeId,
+];
+
 fn is_interactive_type(ct: UIA_CONTROLTYPE_ID) -> bool {
-    ct == UIA_ButtonControlTypeId
-        || ct == UIA_EditControlTypeId
-        || ct == UIA_MenuItemControlTypeId
-        || ct == UIA_ListItemControlTypeId
-        || ct == UIA_TabItemControlTypeId
-        || ct == UIA_HyperlinkControlTypeId
-        || ct == UIA_CheckBoxControlTypeId
-        || ct == UIA_RadioButtonControlTypeId
-        || ct == UIA_ComboBoxControlTypeId
-        || ct == UIA_DocumentControlTypeId
+    INTERACTIVE_CONTROL_TYPES.contains(&ct)
 }
 
 fn get_runtime_id(el: &IUIAutomationElement) -> Vec<i32> {
@@ -97,19 +106,111 @@ fn wake_chromium_accessibility(hwnd: windows::Win32::Foundation::HWND) {
             WPARAM(0),
             LPARAM(OBJID_CLIENT.0 as isize),
             SMTO_ABORTIFHUNG,
-            80,
+            60,
             Some(&mut result),
         );
     }
 }
 
-pub fn get_ui_tree(max_elements: usize, desktop: bool) -> Result<UiTreeResult> {
+fn build_cache_request(uia: &IUIAutomation) -> Result<IUIAutomationCacheRequest> {
+    unsafe {
+        let cache = uia.CreateCacheRequest()?;
+        cache.AddProperty(UIA_ControlTypePropertyId)?;
+        cache.AddProperty(UIA_ProcessIdPropertyId)?;
+        cache.AddProperty(UIA_IsPasswordPropertyId)?;
+        cache.AddProperty(UIA_IsOffscreenPropertyId)?;
+        cache.AddProperty(UIA_IsEnabledPropertyId)?;
+        cache.AddProperty(UIA_BoundingRectanglePropertyId)?;
+        cache.AddProperty(UIA_NamePropertyId)?;
+        cache.AddProperty(UIA_AutomationIdPropertyId)?;
+        cache.AddProperty(UIA_ClassNamePropertyId)?;
+        Ok(cache)
+    }
+}
+
+/// Verify via native hit-testing that `(x, y)` belongs to `fg_hwnd` and hits `element`
+/// (or a container ancestor of `element`, as Chromium often returns a Document/Group).
+/// Ported from Jiwa's `ActiveWindow.Hit` + `ActiveWindow.Covers`.
+unsafe fn is_point_unoccluded(
+    uia: &IUIAutomation,
+    walker: &IUIAutomationTreeWalker,
+    root: &IUIAutomationElement,
+    fg_hwnd: windows::Win32::Foundation::HWND,
+    element: &IUIAutomationElement,
+    x: i32,
+    y: i32,
+) -> bool {
+    let pt = POINT { x, y };
+    if !fg_hwnd.0.is_null() {
+        let hit_hwnd = WindowFromPoint(pt);
+        if hit_hwnd.0.is_null() || GetAncestor(hit_hwnd, GA_ROOT) != fg_hwnd {
+            return false;
+        }
+    }
+    let Ok(mut hit) = uia.ElementFromPoint(pt) else {
+        return false;
+    };
+    // A button's caption or icon can be the deepest element at its center.
+    for _ in 0..4 {
+        let ct = hit.CurrentControlType().unwrap_or(UIA_PaneControlTypeId);
+        if ct != UIA_TextControlTypeId && ct != UIA_ImageControlTypeId {
+            break;
+        }
+        match walker.GetParentElement(&hit) {
+            Ok(p) => hit = p,
+            Err(_) => return false,
+        }
+    }
+    if uia
+        .CompareElements(element, &hit)
+        .map(|b| b.as_bool())
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    let hit_ct = hit.CurrentControlType().unwrap_or(UIA_PaneControlTypeId);
+    if is_interactive_type(hit_ct) {
+        return false;
+    }
+    let mut cur = element.clone();
+    for _ in 0..32 {
+        let Ok(parent) = walker.GetParentElement(&cur) else {
+            return false;
+        };
+        if uia
+            .CompareElements(&parent, &hit)
+            .map(|b| b.as_bool())
+            .unwrap_or(false)
+        {
+            return true;
+        }
+        if uia
+            .CompareElements(&parent, root)
+            .map(|b| b.as_bool())
+            .unwrap_or(false)
+        {
+            return false;
+        }
+        cur = parent;
+    }
+    false
+}
+
+pub fn get_ui_tree(
+    max_elements: usize,
+    desktop: bool,
+    background_mode: bool,
+) -> Result<UiTreeResult> {
     let uia = init_uia()?;
+    let cache = build_cache_request(&uia)?;
     let screen = get_screen_info();
     let vx1 = screen.virtual_x;
     let vy1 = screen.virtual_y;
     let vx2 = vx1 + screen.virtual_width;
     let vy2 = vy1 + screen.virtual_height;
+    let self_pid = unsafe { GetCurrentProcessId() as i32 };
+    let started = Instant::now();
+    let budget = Duration::from_millis(550);
 
     unsafe {
         let fg_hwnd = GetForegroundWindow();
@@ -118,93 +219,104 @@ pub fn get_ui_tree(max_elements: usize, desktop: bool) -> Result<UiTreeResult> {
         let window_title = String::from_utf16_lossy(&title_buf[..title_len as usize]);
 
         let root = if desktop || fg_hwnd.0.is_null() {
-            uia.GetRootElement()?
+            uia.GetRootElementBuildCache(&cache)?
         } else {
             wake_chromium_accessibility(fg_hwnd);
-            match uia.ElementFromHandle(fg_hwnd) {
+            match uia.ElementFromHandleBuildCache(fg_hwnd, &cache) {
                 Ok(el) => el,
-                Err(_) => uia.GetRootElement()?,
+                Err(_) => uia.GetRootElementBuildCache(&cache)?,
             }
         };
 
+        // Build an OrCondition over interactive control types combined with IsOffscreen == false.
+        let mut type_cond = uia.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(INTERACTIVE_CONTROL_TYPES[0].0),
+        )?;
+        for ct in &INTERACTIVE_CONTROL_TYPES[1..] {
+            let next_cond = uia.CreatePropertyCondition(
+                UIA_ControlTypePropertyId,
+                &VARIANT::from(ct.0),
+            )?;
+            type_cond = uia.CreateOrCondition(&type_cond, &next_cond)?;
+        }
+        let not_offscreen =
+            uia.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false))?;
+        let filter = uia.CreateAndCondition(&type_cond, &not_offscreen)?;
+
         let walker = uia.ControlViewWalker()?;
-        let mut queue: VecDeque<(IUIAutomationElement, usize)> = VecDeque::new();
-        queue.push_back((root, 0));
+        let found = root.FindAllBuildCache(TreeScope_Descendants, &filter, &cache)?;
+        let total = found.Length()? as usize;
 
-        let mut elements = Vec::new();
-        let max_depth = 12usize;
-        let mut visited = 0usize;
-        let max_visited = 1500usize;
+        let mut elements = Vec::with_capacity(max_elements.min(total));
 
-        while let Some((el, depth)) = queue.pop_front() {
-            if elements.len() >= max_elements || visited >= max_visited {
+        for idx in 0..total {
+            if elements.len() >= max_elements || started.elapsed() >= budget {
                 break;
             }
-            visited += 1;
+            let Ok(el) = found.GetElement(idx as i32) else {
+                continue;
+            };
 
-            let offscreen = el.CurrentIsOffscreen().map(|b| b.as_bool()).unwrap_or(false);
-            if !offscreen {
-                if let Ok(r) = el.CurrentBoundingRectangle() {
-                    let rect = Rect {
-                        left: r.left.max(vx1),
-                        top: r.top.max(vy1),
-                        right: r.right.min(vx2),
-                        bottom: r.bottom.min(vy2),
-                    };
-                    if rect.width() >= 4 && rect.height() >= 4 {
-                        let ct = el.CurrentControlType().unwrap_or(UIA_PaneControlTypeId);
-                        let name = el.CurrentName().map(|b| b.to_string()).unwrap_or_default();
-                        let automation_id = el
-                            .CurrentAutomationId()
-                            .map(|b| b.to_string())
-                            .unwrap_or_default();
-                        let class_name = el
-                            .CurrentClassName()
-                            .map(|b| b.to_string())
-                            .unwrap_or_default();
-                        let is_enabled =
-                            el.CurrentIsEnabled().map(|b| b.as_bool()).unwrap_or(true);
+            let pid = el.CachedProcessId().unwrap_or(0);
+            let is_password = el.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(false);
+            let offscreen = el.CachedIsOffscreen().map(|b| b.as_bool()).unwrap_or(false);
+            let ct = el.CachedControlType().unwrap_or(UIA_PaneControlTypeId);
 
-                        let supports_invoke = el.GetCurrentPattern(UIA_InvokePatternId).is_ok()
-                            || el.GetCurrentPattern(UIA_TogglePatternId).is_ok()
-                            || el.GetCurrentPattern(UIA_SelectionItemPatternId).is_ok();
-                        let supports_value = el.GetCurrentPattern(UIA_ValuePatternId).is_ok();
+            if is_password || offscreen || pid == self_pid {
+                continue;
+            }
 
-                        let keep = depth > 0
-                            && (is_interactive_type(ct)
-                                || supports_invoke
-                                || supports_value
-                                || (!name.trim().is_empty() && ct != UIA_WindowControlTypeId && ct != UIA_PaneControlTypeId));
+            let is_enabled = el.CachedIsEnabled().map(|b| b.as_bool()).unwrap_or(true);
+            if !is_enabled {
+                continue;
+            }
 
-                        if keep {
+            if let Ok(r) = el.CachedBoundingRectangle() {
+                let rect = Rect {
+                    left: r.left.max(vx1),
+                    top: r.top.max(vy1),
+                    right: r.right.min(vx2),
+                    bottom: r.bottom.min(vy2),
+                };
+                if rect.width() >= 3 && rect.height() >= 3 {
+                    let name = el.CachedName().map(|b| b.to_string()).unwrap_or_default();
+                    let name_trimmed = name.trim();
+                    if !name_trimmed.is_empty() && name_trimmed.len() <= 96 {
+                        let (cx, cy) = rect.center();
+                        let visible = desktop
+                            || is_point_unoccluded(
+                                &uia, &walker, &root, fg_hwnd, &el, cx, cy,
+                            );
+                        if visible {
+                            let automation_id = el
+                                .CachedAutomationId()
+                                .map(|b| b.to_string())
+                                .unwrap_or_default();
+                            let class_name = el
+                                .CachedClassName()
+                                .map(|b| b.to_string())
+                                .unwrap_or_default();
+
                             let id = elements.len() + 1;
-                            let center = rect.center();
-                            let runtime_id = get_runtime_id(&el);
+                            let runtime_id = if background_mode {
+                                get_runtime_id(&el)
+                            } else {
+                                Vec::new()
+                            };
                             elements.push(UiElement {
                                 id,
-                                name,
+                                name: name_trimmed.to_string(),
                                 control_type: control_type_name(ct).to_string(),
                                 automation_id,
                                 class_name,
                                 rect,
-                                center,
+                                center: (cx, cy),
                                 is_enabled,
-                                supports_invoke,
-                                supports_value,
+                                supports_invoke: false,
+                                supports_value: false,
                                 runtime_id,
                             });
-                        }
-                    }
-                }
-            }
-
-            if depth < max_depth {
-                if let Ok(mut child) = walker.GetFirstChildElement(&el) {
-                    loop {
-                        queue.push_back((child.clone(), depth + 1));
-                        match walker.GetNextSiblingElement(&child) {
-                            Ok(next) => child = next,
-                            Err(_) => break,
                         }
                     }
                 }
@@ -235,14 +347,14 @@ fn find_by_runtime_id(uia: &IUIAutomation, target: &[i32]) -> Result<IUIAutomati
 
         let mut visited = 0usize;
         while let Some((el, depth)) = queue.pop_front() {
-            if visited > 1500 {
+            if visited > 800 {
                 break;
             }
             visited += 1;
             if get_runtime_id(&el) == target {
                 return Ok(el);
             }
-            if depth < 12 {
+            if depth < 16 {
                 if let Ok(mut child) = walker.GetFirstChildElement(&el) {
                     loop {
                         queue.push_back((child.clone(), depth + 1));

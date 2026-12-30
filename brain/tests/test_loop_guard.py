@@ -97,7 +97,7 @@ def test_uia_snap_skips_crop_verify_when_element_is_nearby() -> None:
     assert payload["x"] == 510
     assert payload["y"] == 500
     assert payload["runtime_id"] == [1, 2, 3]
-    assert "UIASnap[7]" in method
+    assert "AimSnap[7]" in method
 
 
 def test_meaningful_frame_diff_ignores_tiny_caret_blink() -> None:

@@ -84,11 +84,13 @@ pub enum WsRequest {
         max_elements: usize,
         #[serde(default)]
         desktop: bool,
+        #[serde(default)]
+        background_mode: bool,
     },
     ExecuteAction {
         id: String,
         action: ActionRequest,
-        #[serde(default = "default_true")]
+        #[serde(default)]
         dry_run: bool,
     },
     ResetAbort {
@@ -109,10 +111,6 @@ fn default_format() -> String {
 
 fn default_max_elements() -> usize {
     120
-}
-
-fn default_true() -> bool {
-    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -161,6 +159,16 @@ pub enum ActionRequest {
     },
     Hotkey {
         keys: Vec<String>,
+    },
+    LaunchApp {
+        name: String,
+    },
+    WindowControl {
+        operation: String,
+        #[serde(default)]
+        target: String,
+        #[serde(default)]
+        target2: Option<String>,
     },
 }
 

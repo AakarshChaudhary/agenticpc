@@ -125,9 +125,9 @@ class LoopGuard:
 async def wait_for_screen_settle(
     ws: "NativeWinClient",
     hash_before: str,
-    min_wait_ms: int = 80,
-    max_wait_ms: int = 350,
-    poll_ms: int = 80,
+    min_wait_ms: int = 50,
+    max_wait_ms: int = 200,
+    poll_ms: int = 60,
 ) -> CaptureData:
     """Poll screen capture after an action so fast UI updates return immediately
     and slower transitions get up to `max_wait_ms` to appear.

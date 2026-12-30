@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Literal, Optional
+from pydantic import BaseModel, Field, PrivateAttr
 
 
 class Rect(BaseModel):
@@ -33,6 +33,7 @@ class CaptureData(BaseModel):
     format: str
     frame_hash: str
     image_base64: str
+    _decoded_image: Any = PrivateAttr(default=None)
 
 
 class UiTreeData(BaseModel):
@@ -52,21 +53,23 @@ class PlannerAction(BaseModel):
         "hotkey",
         "scroll",
         "drag",
+        "launch_app",
+        "window_control",
         "wait",
         "done",
         "fail",
     ]
     element_id: Optional[int] = Field(
         default=None,
-        description="Set-of-Mark [ID] from the UI element list. Strongly preferred over raw coordinates whenever the target is numbered.",
+        description="Optional UI element [ID] from the control list if clicking by ID.",
     )
     x_norm: Optional[int] = Field(
         default=None,
-        description="Normalized X coordinate [0..1000] across the screenshot width (only if element_id is not available).",
+        description="Normalized X coordinate [0..1000] across the screenshot width.",
     )
     y_norm: Optional[int] = Field(
         default=None,
-        description="Normalized Y coordinate [0..1000] across the screenshot height (only if element_id is not available).",
+        description="Normalized Y coordinate [0..1000] across the screenshot height.",
     )
     x2_norm: Optional[int] = Field(
         default=None,
@@ -78,11 +81,19 @@ class PlannerAction(BaseModel):
     )
     target_description: str = Field(
         default="",
-        description="Short human-readable label of what is being targeted (e.g. 'Chrome address bar', 'Send button').",
+        description="Exact label of the target control (e.g. 'Review', 'Search', 'Chrome address bar') for Jiwa-style UIA snapping.",
     )
     text: Optional[str] = Field(
         default=None,
-        description="Text to type (for type_text only).",
+        description="Text to type (for type_text), app name (for launch_app), or window target (for window_control).",
+    )
+    operation: Optional[str] = Field(
+        default=None,
+        description="Window operation for window_control: close, minimize, maximize, restore, focus, snap_left, snap_right, side_by_side.",
+    )
+    target2: Optional[str] = Field(
+        default=None,
+        description="Second app/window name for window_control side_by_side.",
     )
     keys: Optional[list[str]] = Field(
         default=None,
